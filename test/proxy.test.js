@@ -632,6 +632,13 @@ test('访问令牌认证（issue #13）：公网需登录、cookie 放行、局�
   assert.match(r1.body, /padding:10px 50px;font-size:18px;line-height:24px;letter-spacing:6px;text-align:center;caret-color:/, '保留社区 PIN 字距与居中风格，同时为眼睛图标对称留位');
   assert.match(r1.body, /setSelectionRange\(start,end\)/, '显示与隐藏切换时保留光标选区');
   assert.match(r1.body, /pointerdown[^\n]+preventDefault/, '指针切换显示状态时不抢走输入框焦点');
+  // 暗色模式：夜里开着 DSH 深色主题来输密码，不能先被一张纯白卡片闪一下。
+  // color-scheme 一并声明，输入框/自动填充的原生配色才会跟着变暗。
+  assert.match(r1.body, /:root\{color-scheme:light dark;/, '登录页声明双 color-scheme');
+  assert.match(r1.body, /@media \(prefers-color-scheme:dark\)\{:root\{/, '登录页提供暗色配色块');
+  assert.match(r1.body, /background:var\(--pg-bg\)/, '页面底色走主题变量而非写死浅色');
+  assert.ok(!r1.body.includes('background:#f3f4f6'), '不再有写死的浅色底');
+  assert.ok(!r1.body.includes('background:#fff'), '不再有写死的白色卡片');
 
   // 2) 公网 API 无 cookie → 401（非 HTML 路径）
   const r2 = await raw({ ...publicH, Accept: 'application/json' }, 'GET', undefined, '/api/hello');
