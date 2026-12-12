@@ -7,7 +7,9 @@ module.exports = {
       '@semantic-release/changelog',
       { changelogFile: 'CHANGELOG.md' },
     ],
-    '@semantic-release/npm',
+    // 自用版本不发布到 npm：保留插件以复用其 prepare 步骤（自动改写版本号），
+    // 只关闭 npmPublish，发布仍走 GitHub Release
+    ['@semantic-release/npm', { npmPublish: false }],
     '@semantic-release/github',
     [
       '@semantic-release/git',
