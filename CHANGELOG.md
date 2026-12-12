@@ -1,3 +1,10 @@
+# [3.2.0](https://github.com/ADX15xs/dsh-pocket/compare/v3.1.0...v3.2.0) (2026-12-12)
+
+
+### Features
+
+* 适配 DSH 0.3.0-rc.1 ([1773e6b](https://github.com/ADX15xs/dsh-pocket/commit/1773e6b80c2cb045c2623df8cda5fe2a7cf9f949))
+
 # [2.12.0](https://github.com/shaobeichen/dsh-pocket/compare/v2.11.0...v2.12.0) (2026-10-17)
 
 
