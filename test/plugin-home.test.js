@@ -36,7 +36,7 @@ async function fixture(t) {
   const marker = (home = dir) => join(home, 'dsh-pocket', 'tunnel-auto.json');
   const hasMarker = async (home) => /"at"\s*:/.test(await readFile(marker(home), 'utf8').catch(() => ''));
 
-  function mount({ desktop = false, home } = {}) {
+  function mount({ desktop = false, home, ctxOverrides = {}, createProxy: createProxyOverride } = {}) {
     let handler;
     let proxyReady = false;
     let disposed = false;
@@ -50,12 +50,13 @@ async function fixture(t) {
         warn() {}, error() {},
       }),
       effect: (callback) => { cleanup = callback(); },
+      ...ctxOverrides,
     };
     // Keep the real entry, service, RPC and filesystem. Only the network/process
     // boundaries are replaced; no service or persistence home is injected by default.
     apply(ctx, {}, {
       ...(home === undefined ? {} : { home }),
-      createProxy: async () => ({ port: 3081, close: async () => {} }),
+      ...(createProxyOverride ? { createProxy: createProxyOverride } : { createProxy: async () => ({ port: 3081, close: async () => {} }) }),
       startTunnel: async () => {
         starts += 1;
         return { url: 'https://example.trycloudflare.com', kill() {} };
@@ -106,4 +107,46 @@ test('plugin entry preserves an explicit persistence home override', async (t) =
   assert.equal((await entry.call(POCKET_ENDPOINTS.tunnelStart, { disclaimer: true })).ok, true);
   await waitFor(() => f.hasMarker(override), 'explicit persistence home was not used');
   assert.equal(await f.hasMarker(), false, 'DSH_HOME must not replace an explicit home');
+});
+
+// DSH 0.2.3-alpha.1+ 移除了 connection.authenticatedUrl，启动 token 改由
+// webserver/entry-url 事件发布。代理注入的 token 必须来自新事件，而非失效的旧方法。
+test('launchToken：优先从 webserver/entry-url 取 token（DSH >= 0.2.3-alpha.1）', async (t) => {
+  const f = await fixture(t);
+  let seenToken;
+  const createProxy = async ({ launchToken }) => {
+    seenToken = launchToken;
+    return { port: 3081, close: async () => {} };
+  };
+  const ctxOverrides = {
+    emit(thisArg, name, baseUrl, entries) {
+      assert.equal(thisArg, ctxOverrides.webServer, 'entry-url 事件以 webServer 为 dispatch subject');
+      assert.equal(name, 'webserver/entry-url');
+      entries.push({ label: 'dsh web', url: `${baseUrl}/?token=new-launch-token`, open: true });
+      entries.push({ label: 'other', url: 'https://elsewhere.example/?token=wrong' });
+    },
+  };
+  ctxOverrides.webServer = { port: 3080 };
+  const entry = f.mount({ ctxOverrides, createProxy });
+  await entry.ready();
+  assert.equal(typeof seenToken, 'function', 'createProxy 必须收到 launchToken 回调');
+  assert.equal(seenToken(), 'new-launch-token');
+});
+
+test('launchToken：无 entry-url 时回退 connection.authenticatedUrl（DSH <= 0.2.2）', async (t) => {
+  const f = await fixture(t);
+  let seenToken;
+  const createProxy = async ({ launchToken }) => {
+    seenToken = launchToken;
+    return { port: 3081, close: async () => {} };
+  };
+  const ctxOverrides = {
+    connection: {
+      rpc: { handle: () => () => {} },
+      authenticatedUrl(base) { return `${base}/?token=legacy-launch-token`; },
+    },
+  };
+  const entry = f.mount({ ctxOverrides, createProxy });
+  await entry.ready();
+  assert.equal(seenToken(), 'legacy-launch-token');
 });
